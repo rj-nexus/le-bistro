@@ -4,116 +4,162 @@ namespace LeBistro\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use LeBistro\Models\LeBistroCountry;
 use LeBistro\Models\LeBistroGuest;
-use LeBistro\Models\LeBistroGuestTranslation;
+use LeBistro\Models\LeBistroGuestMedia;
 
 class LeBistroGuestsController extends Controller
 {
-    // ==========================================
-    // INDEX
-    // ==========================================
-
     public function index()
     {
-        $guests = LeBistroGuest::with(['translations', 'country'])
+        $guests = LeBistroGuest::with(['translations', 'country', 'media'])
             ->orderBy('sort_order')
             ->orderByDesc('created_at')
             ->get();
 
-        $countries = LeBistroCountry::where('is_active', true)
+        $countries = LeBistroCountry::with('guests')
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 
-        return view('le-bistro::admin.guests.index', compact('guests', 'countries'));
-    }
+        $locales = rj_frontend_locales();
+        $mediaMaxMb = round($this->effectiveMediaMaxKb() / 1024, 1);
 
-    // ==========================================
-    // GUESTS CRUD
-    // ==========================================
+        return view('le-bistro::admin.guests.index', compact('guests', 'countries', 'locales', 'mediaMaxMb'));
+    }
 
     public function storeGuest(Request $request)
     {
+        if ($err = $this->detectUploadLimitError($request)) {
+            return back()->withInput()->with('error', $err);
+        }
+
+        $maxKb = $this->effectiveMediaMaxKb();
+
         $rules = [
-            'name' => 'required|string|max:255',
-            'role' => 'nullable|string|max:255',
-            'quote' => 'nullable|string',
-            'meta' => 'nullable|string|max:255',
+            'translations' => 'required|array|min:1',
+            'translations.*.name' => 'nullable|string|max:255',
+            'translations.*.role' => 'nullable|string|max:255',
+            'translations.*.quote' => 'nullable|string',
+            'translations.*.meta' => 'nullable|string|max:255',
             'country_id' => 'nullable|exists:lb_countries,id',
-            'media_type' => 'in:image,video',
-            'media_source' => 'in:upload,youtube,vimeo,direct',
-            'media_url' => 'nullable|url',
-            'media_file' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,webm|max:10240',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            'media_json' => 'nullable|string',
+            'media_files' => 'nullable|array',
+            'media_files.*' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,webm|max:' . $maxKb,
         ];
 
-        $validated = $request->validate($rules);
-        $slug = LeBistroGuest::uniqueSlug($validated['name']);
+        $validated = $request->validate($rules, $this->validationMessages());
 
-        $mediaPath = $this->handleMediaUpload($request);
+        $translations = $this->fillTranslations($validated['translations']);
+
+        $hasName = false;
+        foreach ($translations as $t) {
+            if (!empty($t['name'])) {
+                $hasName = true;
+                break;
+            }
+        }
+
+        if (!$hasName) {
+            return back()->withInput()->withErrors(['translations' => __('At least one language must have a name.')]);
+        }
+
+        $slug = LeBistroGuest::uniqueSlug($translations[0]['name']);
 
         $guest = LeBistroGuest::create([
             'slug' => $slug,
-            'photo' => $mediaPath,
             'country_id' => $validated['country_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? 0,
             'is_active' => $request->boolean('is_active', true),
         ]);
 
-        $guest->translations()->create([
-            'locale' => app()->getLocale(),
-            'name' => $validated['name'],
-            'role' => $validated['role'] ?? null,
-            'quote' => $validated['quote'] ?? null,
-            'meta' => $validated['meta'] ?? null,
-        ]);
+        foreach ($translations as $trans) {
+            if (empty($trans['name'])) {
+                continue;
+            }
+            $guest->translations()->create([
+                'locale' => $trans['locale'],
+                'name' => $trans['name'],
+                'role' => $trans['role'] ?? null,
+                'quote' => $trans['quote'] ?? null,
+                'meta' => $trans['meta'] ?? null,
+            ]);
+        }
+
+        $this->saveGallery($request, $guest);
 
         return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Guest added.'));
     }
 
     public function updateGuest(Request $request, LeBistroGuest $guest)
     {
+        if ($err = $this->detectUploadLimitError($request)) {
+            return back()->withInput()->with('error', $err);
+        }
+
+        $maxKb = $this->effectiveMediaMaxKb();
+
         $rules = [
-            'name' => 'required|string|max:255',
-            'role' => 'nullable|string|max:255',
-            'quote' => 'nullable|string',
-            'meta' => 'nullable|string|max:255',
+            'translations' => 'required|array|min:1',
+            'translations.*.name' => 'nullable|string|max:255',
+            'translations.*.role' => 'nullable|string|max:255',
+            'translations.*.quote' => 'nullable|string',
+            'translations.*.meta' => 'nullable|string|max:255',
             'country_id' => 'nullable|exists:lb_countries,id',
-            'media_type' => 'in:image,video',
-            'media_source' => 'in:upload,youtube,vimeo,direct',
-            'media_url' => 'nullable|url',
-            'media_file' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,webm|max:10240',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            'media_json' => 'nullable|string',
+            'media_files' => 'nullable|array',
+            'media_files.*' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,webm|max:' . $maxKb,
         ];
 
-        $validated = $request->validate($rules);
-        $slug = LeBistroGuest::uniqueSlug($validated['name'], $guest->id);
+        $validated = $request->validate($rules, $this->validationMessages());
 
-        $mediaPath = $this->handleMediaUpload($request, $guest->photo);
+        $translations = $this->fillTranslations($validated['translations']);
+
+        $hasName = false;
+        foreach ($translations as $t) {
+            if (!empty($t['name'])) {
+                $hasName = true;
+                break;
+            }
+        }
+
+        if (!$hasName) {
+            return back()->withInput()->withErrors(['translations' => __('At least one language must have a name.')]);
+        }
+
+        $slug = LeBistroGuest::uniqueSlug($translations[0]['name'], $guest->id);
 
         $guest->update([
             'slug' => $slug,
-            'photo' => $mediaPath,
             'country_id' => $validated['country_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? 0,
             'is_active' => $request->boolean('is_active', true),
         ]);
 
-        $locale = app()->getLocale();
-        $guest->translations()->updateOrCreate(
-            ['locale' => $locale],
-            [
-                'name' => $validated['name'],
-                'role' => $validated['role'] ?? null,
-                'quote' => $validated['quote'] ?? null,
-                'meta' => $validated['meta'] ?? null,
-            ]
-        );
+        $guest->translations()->delete();
+
+        foreach ($translations as $trans) {
+            if (empty($trans['name'])) {
+                continue;
+            }
+            $guest->translations()->create([
+                'locale' => $trans['locale'],
+                'name' => $trans['name'],
+                'role' => $trans['role'] ?? null,
+                'quote' => $trans['quote'] ?? null,
+                'meta' => $trans['meta'] ?? null,
+            ]);
+        }
+
+        $guest->media()->delete();
+        $this->saveGallery($request, $guest);
 
         return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Guest updated.'));
     }
@@ -123,20 +169,23 @@ class LeBistroGuestsController extends Controller
         if ($guest->photo && !$this->isExternalUrl($guest->photo) && File::exists(public_path($guest->photo))) {
             File::delete(public_path($guest->photo));
         }
+
+        foreach ($guest->media as $media) {
+            if (in_array($media->type, ['image', 'video']) && !$this->isExternalUrl($media->url) && File::exists(public_path($media->url))) {
+                File::delete(public_path($media->url));
+            }
+        }
+
+        $guest->media()->delete();
         $guest->delete();
 
         return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Guest deleted.'));
     }
 
-    // ==========================================
-    // COUNTRIES CRUD
-    // ==========================================
-
     public function storeCountry(Request $request)
     {
         $rules = [
             'name' => 'required|string|max:255',
-            'flag_emoji' => 'nullable|string|max:20',
             'flag_image' => 'nullable|image|mimes:png,jpg,jpeg,svg,webp|max:512',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
@@ -144,10 +193,7 @@ class LeBistroGuestsController extends Controller
 
         $validated = $request->validate($rules);
 
-        $flag = $validated['flag_emoji'] ?? null;
-        if ($request->hasFile('flag_image')) {
-            $flag = $this->handleFlagUpload($request);
-        }
+        $flag = $request->hasFile('flag_image') ? $this->handleFlagUpload($request) : null;
 
         LeBistroCountry::create([
             'name' => $validated['name'],
@@ -156,14 +202,13 @@ class LeBistroGuestsController extends Controller
             'is_active' => $request->boolean('is_active', true),
         ]);
 
-        return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Country added.'));
+        return redirect()->route('admin.le-bistro.guests.index', ['tab' => 'countries'])->with('success', __('Country added.'));
     }
 
     public function updateCountry(Request $request, LeBistroCountry $country)
     {
         $rules = [
             'name' => 'required|string|max:255',
-            'flag_emoji' => 'nullable|string|max:20',
             'flag_image' => 'nullable|image|mimes:png,jpg,jpeg,svg,webp|max:512',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
@@ -171,7 +216,7 @@ class LeBistroGuestsController extends Controller
 
         $validated = $request->validate($rules);
 
-        $flag = $validated['flag_emoji'] ?? $country->flag;
+        $flag = $country->flag;
         if ($request->hasFile('flag_image')) {
             $flag = $this->handleFlagUpload($request, $country->flag);
         }
@@ -183,7 +228,7 @@ class LeBistroGuestsController extends Controller
             'is_active' => $request->boolean('is_active', true),
         ]);
 
-        return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Country updated.'));
+        return redirect()->route('admin.le-bistro.guests.index', ['tab' => 'countries'])->with('success', __('Country updated.'));
     }
 
     public function destroyCountry(LeBistroCountry $country)
@@ -193,41 +238,209 @@ class LeBistroGuestsController extends Controller
         }
         $country->delete();
 
-        return redirect()->route('admin.le-bistro.guests.index')->with('success', __('Country deleted.'));
+        return redirect()->route('admin.le-bistro.guests.index', ['tab' => 'countries'])->with('success', __('Country deleted.'));
     }
 
-    // ==========================================
-    // HELPERS
-    // ==========================================
-
-    protected function handleMediaUpload(Request $request, $currentMedia = null): ?string
+    protected function detectUploadLimitError(Request $request): ?string
     {
-        $source = $request->input('media_source', 'upload');
-        
-        if ($source === 'upload' && $request->hasFile('media_file')) {
-            if ($currentMedia && !$this->isExternalUrl($currentMedia) && File::exists(public_path($currentMedia))) {
-                File::delete(public_path($currentMedia));
-            }
+        $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        $postMax = $this->iniToBytes(ini_get('post_max_size'));
 
-            $file = $request->file('media_file');
-            $ext = $file->getClientOriginalExtension();
-            $name = 'guest_' . time() . '.' . $ext;
-            $path = public_path('images/le-bistro/guests');
-
-            if (!File::isDirectory($path)) {
-                File::makeDirectory($path, 0755, true);
-            }
-
-            $file->move($path, $name);
-            return 'images/le-bistro/guests/' . $name;
-        } elseif (in_array($source, ['youtube', 'vimeo', 'direct']) && !empty($request->input('media_url'))) {
-            if ($currentMedia && !$this->isExternalUrl($currentMedia) && File::exists(public_path($currentMedia))) {
-                File::delete(public_path($currentMedia));
-            }
-            return $request->input('media_url');
+        if ($postMax > 0 && $contentLength > $postMax) {
+            return __('Upload size (:size) exceeds server limit (:limit). Please reduce the files and try again.', [
+                'size' => $this->formatBytes($contentLength),
+                'limit' => ini_get('post_max_size'),
+            ]);
         }
 
-        return $currentMedia;
+        if ($request->hasFile('media_files')) {
+            $files = $request->file('media_files');
+            $files = is_array($files) ? $files : [$files];
+
+            foreach ($files as $file) {
+                if ($file instanceof UploadedFile) {
+                    $err = $file->getError();
+                    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+                        return __('File ":name" is too large. Maximum allowed: :limit.', [
+                            'name' => $file->getClientOriginalName(),
+                            'limit' => ini_get('upload_max_filesize'),
+                        ]);
+                    }
+                    if ($err === UPLOAD_ERR_PARTIAL) {
+                        return __('File ":name" was not fully uploaded. Please try again.', [
+                            'name' => $file->getClientOriginalName(),
+                        ]);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    protected function validationMessages(): array
+    {
+        return [
+            'media_files.*.max' => __('A file is too large. Maximum allowed: :max KB.'),
+            'media_files.*.mimes' => __('A file has an unsupported type. Allowed: JPG, PNG, WEBP, MP4, WEBM.'),
+            'media_files.*.file' => __('A file could not be uploaded. Please try again.'),
+            'media_files.*.uploaded' => __('A file could not be uploaded. Please try again.'),
+        ];
+    }
+
+    protected function formatBytes(int $bytes): string
+    {
+        if ($bytes >= 1073741824) {
+            return round($bytes / 1073741824, 2) . ' GB';
+        }
+        if ($bytes >= 1048576) {
+            return round($bytes / 1048576, 2) . ' MB';
+        }
+        if ($bytes >= 1024) {
+            return round($bytes / 1024, 2) . ' KB';
+        }
+        return $bytes . ' B';
+    }
+
+    protected function fillTranslations(array $translations): array
+    {
+        $byLocale = [];
+
+        foreach ($translations as $locale => $t) {
+            if (!is_array($t)) {
+                continue;
+            }
+
+            if (is_int($locale) && isset($t['locale'])) {
+                $locale = $t['locale'];
+            }
+
+            if (!is_string($locale)) {
+                continue;
+            }
+
+            $byLocale[$locale] = [
+                'locale' => $locale,
+                'name' => $t['name'] ?? '',
+                'role' => $t['role'] ?? '',
+                'quote' => $t['quote'] ?? '',
+                'meta' => $t['meta'] ?? '',
+            ];
+        }
+
+        $baseLocale = config('app.base_locale', 'en');
+        $base = $byLocale[$baseLocale] ?? null;
+
+        if (!$base || empty($base['name'])) {
+            foreach ($byLocale as $t) {
+                if (!empty($t['name'])) {
+                    $base = $t;
+                    break;
+                }
+            }
+        }
+
+        if (!$base || empty($base['name'])) {
+            return array_values($byLocale);
+        }
+
+        foreach ($byLocale as $locale => &$t) {
+            if (empty($t['name'])) {
+                $t['name'] = $base['name'];
+            }
+            if (empty($t['role'])) {
+                $t['role'] = $base['role'];
+            }
+            if (empty($t['quote'])) {
+                $t['quote'] = $base['quote'];
+            }
+            if (empty($t['meta'])) {
+                $t['meta'] = $base['meta'];
+            }
+        }
+        unset($t);
+
+        return array_values($byLocale);
+    }
+
+    protected function effectiveMediaMaxKb(): int
+    {
+        $appCapBytes = 100 * 1024 * 1024;
+
+        $uploadMax = $this->iniToBytes(ini_get('upload_max_filesize'));
+        $postMax = $this->iniToBytes(ini_get('post_max_size'));
+
+        $phpLimits = array_filter([$uploadMax, $postMax], fn ($v) => $v > 0);
+        $phpCapBytes = $phpLimits ? min($phpLimits) : $appCapBytes;
+
+        $effectiveBytes = min($phpCapBytes, $appCapBytes);
+
+        return max(1, (int) floor($effectiveBytes / 1024));
+    }
+
+    protected function iniToBytes(string|false $val): int
+    {
+        if ($val === false) {
+            return 0;
+        }
+        $val = trim((string) $val);
+        if ($val === '') {
+            return 0;
+        }
+
+        $unit = strtolower(substr($val, -1));
+        $num = (int) $val;
+
+        return match ($unit) {
+            'g' => $num * 1024 * 1024 * 1024,
+            'm' => $num * 1024 * 1024,
+            'k' => $num * 1024,
+            default => (int) $val,
+        };
+    }
+
+    protected function saveGallery(Request $request, LeBistroGuest $guest): void
+    {
+        $mediaItems = json_decode($request->input('media_json', '[]'), true) ?? [];
+
+        foreach ($mediaItems as $index => $item) {
+            if (!isset($item['type'])) {
+                continue;
+            }
+
+            $source = $item['source'] ?? 'url';
+            $url = $item['url'] ?? '';
+
+            if ($source === 'file' && $request->hasFile("media_files.{$index}")) {
+                $url = $this->storeMediaFile($request->file("media_files.{$index}"));
+            }
+
+            if (empty($url)) {
+                continue;
+            }
+
+            LeBistroGuestMedia::create([
+                'guest_id' => $guest->id,
+                'type' => $item['type'],
+                'url' => $url,
+                'sort_order' => $index,
+            ]);
+        }
+    }
+
+    protected function storeMediaFile($file): string
+    {
+        $ext = $file->getClientOriginalExtension();
+        $name = 'guest_' . time() . '_' . Str::random(6) . '.' . $ext;
+        $path = public_path('images/le-bistro/guests');
+
+        if (!File::isDirectory($path)) {
+            File::makeDirectory($path, 0755, true);
+        }
+
+        $file->move($path, $name);
+
+        return 'images/le-bistro/guests/' . $name;
     }
 
     protected function handleFlagUpload(Request $request, $currentFlag = null): ?string
@@ -250,6 +463,7 @@ class LeBistroGuestsController extends Controller
         }
 
         $file->move($path, $name);
+
         return 'images/le-bistro/flags/' . $name;
     }
 

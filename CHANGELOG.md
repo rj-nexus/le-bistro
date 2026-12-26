@@ -1,8 +1,144 @@
-# Changelog
+## [1.2.0] - 2026-12-26
 
-All notable changes to Le Bistro will be documented in this file.
+### Added
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+#### New Widgets
+
+- **Hero Logo** (`le-bistro-hero-logo`) — Cinematic hero variant with a centered **logo image** instead of text. Full animations preserved: 5s slideshow, falling leaves particles, sticky stage, scroll-triggered clip-path and button drop. Dark wine-colored CTA button with cream hover fill, per-slot Cloudinary fallback for 3 background images, and a 3-step logo fallback chain (media picker → global site logo → CDN default)
+- **Book a Table** (`le-bistro-book`) — Reservation hero widget with a live booking board on the left (animated slot availability, pulsing "Live" indicator, real-time clock) and interactive booking options on the right (date picker, guest counter, time chips, seating zone chips). Includes Call, WhatsApp, and Email booking channels with auto-filled reservation summary
+- **Header V2** (`le-bistro-header-v2`) — Slim alternative header with a unified wine-and-gold action dock: 360 Tour button (wine gradient, animated shine), language switcher with flag chips, and CTA pill. Sticky state with hairline gradient accent, uppercase tracked nav links with animated underline, hysteresis scroll detection, and mobile full-screen menu
+- **Custom Hero** (`le-bistro-custom-hero`) — Fullscreen hero with the animated **Merci Baku** emblem (arched frame, sun rays, star, M monogram) intertwined with an SVG woman holding a glass of wine (breathing glass sway, wine wave, aroma lines, sparkles). Includes staggered word-by-word heading reveal, mouse-tilt parallax, and a subtitle below the brand
+
+#### Widget Enhancements
+
+- **Rate Us** — Integrated statement-style hero header above the platform grid: architectural sketch background, large script title, two-column text (bold italic left heading + right paragraph), with a `show_hero` toggle to disable the header and show only the review cards. Schema gained `show_hero`, `script_title`, `left_heading`, `right_intro`, `sketch_color` fields. Default copy localized for the Icherisheher restaurant ("Breakfast every day from 9am to 2pm at the door of Icherisheher" + short paragraph). The redundant `title` / `subtitle` fields and bottom header block were removed — "Rate Us" now lives in the script heading at the top
+- **Header** — Registered alongside Header V2; both remain available for existing builder layouts (no data loss for existing instances)
+
+#### Customizer
+
+- **Menu Page Hero** (`menu_hero` section) — New customizer section with 6 controls: `menu_hero_ghost_title`, `menu_hero_script_title`, `menu_hero_left_title`, `menu_hero_left_text`, `menu_hero_right_text_1`, `menu_hero_right_text_2`
+- **Blog Single** — Added `watermark_text` (hero background script text) and `read_story_text` (CTA pill label) controls to the existing `blog_single` section
+
+### Changed
+
+#### Media Picker Migration (URL → Media)
+
+All image inputs across widgets converted from raw URL text fields to **media picker** (`type: media`) with **per-item Cloudinary fallbacks**. Behavior: if a media is selected in the picker → it is used; if empty → the fallback URL kicks in per-slot. Existing Cloudinary demo URLs remain as fallbacks, not removed.
+
+| Widget | Changed fields | Fallback |
+|---|---|---|
+| **Hero** | `image_1_url`, `image_2_url`, `image_3_url` → `image_1`, `image_2`, `image_3` | Per-slot: `01.webp`, `03.webp`, `02.webp` |
+| **Concept** | `block_1_image`, `block_2_image`, `block_3_image` (text → media) | Per-block: `concept01.webp`, `concept02.webp` (block 3 none) |
+| **Story** | `phrase_1_image` … `phrase_6_image` (text → media) | Per-phrase: `story1.webp` (phrase 2), `story2.webp` (phrase 3), `story3.webp` (phrase 5) |
+| **Hero Logo** | `logo`, `image_1`, `image_2`, `image_3` (all media) | Logo → site logo → CDN; images → `logo-hero1/2/3.webp` |
+
+#### Theme Mods Wired Into Views
+
+- **`views/templates/menu.blade.php`** — Hero texts (`ghost_title`, `script_title`, `left_title`, `left_text`, `right_text_1`, `right_text_2`) now read from `rj_theme_mod(..., 'menu_hero')` with the previous strings kept as fallback defaults
+- **`views/single-post.blade.php`** — Watermark script text and "Read the story" CTA pill label now read from `rj_theme_mod(..., 'blog_single')` with fallback defaults
+
+#### Service Provider
+
+- **`LeBistroServiceProvider`** — Imported and registered three new widgets: `LeBistroBookWidget`, `LeBistroHeaderV2Widget`, `LeBistroCustomHeroWidget`
+
+### Removed Dead Schema Fields
+
+- **Hero** — `image_1_caption`, `image_2_caption`, `image_3_caption` (were not rendered in the view)
+- **Hero** — `bg_image`, `bg_image_url` (unused)
+- **Rate Us** — `title` and `subtitle` controls (redundant with the script heading block at the top)
+
+### Fixed
+
+- **XSS hardening** across all media-driven widgets — `javascript:`, `data:`, and `vbscript:` URLs are rejected at `$resolveMedia` level
+- **Media path normalization** — unified `$resolveMedia` closure across Hero, Concept, Story, Hero Logo, and other widgets: handles `http(s)://`, `media/`, `storage/`, `uploads/`, `assets/`, `rj-content/`, `images/` prefixes, and falls back to `Storage::url()` for other paths
+- **Per-slot fallbacks** (Hero, Concept, Story, Hero Logo) — previously a single fallback block fired only when *all* slots were empty; now each slot has its own independent fallback, so partial selections still render correctly
+- **Hero Logo default CDN URL** — `asset('images/logo-white.svg')` → `https://cdn.jsdelivr.net/gh/rj-nexus/le-bistro@main/assets/logo.png` (theme is not under `public/`, so `asset()` failed)
+
+### Notes
+
+- **No data loss:** existing widget settings using the old URL fields retain their values (same field names, just `type` changed from `text` to `media`). Cloudinary fallback URLs are hardcoded per-slot in the view
+- **Backward compatibility:** older widget instances continue to render. If an admin had a Cloudinary URL in `image_1_url`, that value is now orphaned — the media picker will be empty and the fallback will show instead. Re-select the image via the picker to override
+- **Migration note:** because the field name changed (`image_1_url` → `image_1`), old saved settings with URLs will silently fall back to Cloudinary defaults. If admins had custom URLs, they need to re-select via media picker
+- **Rate Us title/subtitle removal:** existing widgets that had a custom `title` or `subtitle` saved in DB will silently ignore those values (fields no longer exist in schema). The "Rate Us" wording now comes from `script_title`
+
+## [1.1.0] - 2026-12-26
+
+### Added
+
+#### New Widgets (18)
+
+**Statement & Hero Suite**
+- **Statement** — Two-column statement block with script background heading, bold italic title on the left, and a paragraph with uppercase accent lines on the right
+- **Hero V3** — Statement-style hero with architectural sketch background, large script title, and two-column text
+- **Custom Hero** — Custom hero layout with configurable elements
+- **Header V2** — Alternate site header
+
+**Story & Corporate**
+- **Partnerships** — Scroll-revealed word-by-word intro (`Corporate & Private Partnerships`) with `scroll_length` control
+- **Private Trips** — Sticky stacking cards with media-picker images (B2B Cooperation & Tourism)
+- **Catering** — Three square attached tiles with expanding overlay on hover or tap
+- **About** — Left text + animated line-drawn portrait on the right (SVG sketch with ribbon, slow draw-in)
+- **Our Story** — Animated 3D page-flipping book on the left + scroll-revealed narrative text on the right
+- **About 360** — Architectural sketch background header + Google Maps 360° tour below
+- **Old Town Story** — Dual-part story section (light culinary journey header + terracotta ambience card) with Old City sketch background
+- **Book** — Animated book visual block
+- **Get in Touch** — Centered CTA block with title, body, and button
+
+**360° & Video**
+- **Tour 360** — Google Maps 360 tour with fullscreen, corner badge, and previous/next scene navigation (supports iframe code or direct URL)
+- **Video Cover** — Fullscreen-style video cover with coffee-cup play button; supports YouTube, Vimeo, Dailymotion, Wistia, local video files, and custom embeds; optional poster with auto-thumbnail fallback
+
+**Contact & Reviews**
+- **Contact** — Script header + three illustrated cards (address, opening hours, contacts) with global multi-channel links (WhatsApp, Telegram, WeChat, Viber, Signal, Messenger)
+- **Contact Form** — Form Builder integration with animated phone-holding illustration (draw-in SVG), full field-type support, and fallback when plugin is missing
+- **Rate Us** — Hero header + grid of global review platform cards (Google Maps, Facebook, TripAdvisor, Yelp, Trustpilot, OpenTable, Yandex Maps, Baidu Maps, Dianping, Behtarino, Nazarato, Tajrobe Wiki, Brabys, Afefehub, HelloPeter)
+
+#### New Templates
+- **Menu template** (`views/templates/menu.blade.php`) — dedicated layout for the restaurant menu page
+
+### Changed
+
+#### Guests Admin (Refactor + UI Improvements)
+- Tabbed **Guests / Countries** interface on a single page (`?tab=countries`)
+- **Media gallery** with file upload via `DataTransfer` API — each item can be a URL or a file, up to 5 per guest
+- **Base-locale auto-fill**: if only one language is filled, empty translations (name, role, quote, meta) are copied from the base locale
+- **Dynamic language tabs** using `rj_frontend_locales()` and `rj_lang_name()` with flag icons
+- **PHP upload limit detection** (`upload_max_filesize`, `post_max_size`) — friendly error messages instead of 500
+- `flag_emoji` validation removed — flag images only (backward compat: existing emoji flags still render)
+- **Country CRUD** moved inline into the Countries tab (previously separate page + modal)
+- `photo` field preserved as backward-compatible fallback for guest thumbnails
+- `media_files.*` validation dynamically uses effective PHP max upload size
+
+#### UI Improvements
+- **`single-post.blade.php`** — redesigned single post layout with improved typography and spacing
+- Mobile-friendly responsive adjustments across all new widgets
+- All new widgets use scoped CSS (`#uid` selector) — multiple instances per page supported
+- `prefers-reduced-motion` support across all animated widgets
+
+### Fixed
+
+- Translation validation: `translations.*.locale` derived from array key (removed redundant `locale` field requirement)
+- Gallery file uploads persisted correctly via `DataTransfer` (previously files were not saved)
+- File input reset after selection — same file can be reselected
+- Upload size validation reads PHP limits dynamically (was hardcoded to 10 MB)
+- Duplicate migration files removed; guest/country migrations consolidated into a single idempotent migration with `hasTable()` guards
+- `LeBistroGuest` model — `string $locale = null` → `?string $locale = null` (PHP 8.4+ deprecation)
+- Widget language options in `GuestsList` — dynamically resolved from `rj_frontend_locales()` instead of hardcoded `['az', 'en']`
+
+### Removed
+
+- Duplicate migration files: `000001/000002_create_lb_guests_translations_table`, `000003/000005_create_lb_guest_media_table`, `000000_create_lb_countries_table`, `lb_guests`
+- Media section upload UI from Guests admin (media gallery covers all needs)
+- Static WhatsApp button in Contact widget (replaced with multi-channel global links)
+- `Controllers/Admin/LeBistroCountry.php` (was mistakenly placed — actual model already exists)
+- Old media CRUD endpoints (`storeMedia`, `updateMedia`, `destroyMedia`, `reorderMedia`)
+
+### Notes
+
+- **Backward compatibility:** existing `photo` field on guests, emoji flags, and old migration data remain intact
+- **Upgrade path:** no data loss — the consolidated guest migration uses `hasTable()` guards so existing installations skip table creation safely
+
+---
 
 ## [Unreleased]
 

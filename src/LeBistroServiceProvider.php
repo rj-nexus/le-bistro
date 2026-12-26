@@ -5,6 +5,7 @@ namespace LeBistro;
 use Illuminate\Support\ServiceProvider;
 use LeBistro\Services\LeBistroStarterContent;
 use LeBistro\Widgets\LeBistroHeaderWidget;
+use LeBistro\Widgets\LeBistroHeaderV2Widget;
 use LeBistro\Widgets\LeBistroFooterWidget;
 use LeBistro\Widgets\LeBistroFooterV2Widget;
 use LeBistro\Widgets\LeBistroHeroWidget;
@@ -18,6 +19,25 @@ use LeBistro\Widgets\LeBistroStoryCardWidget;
 use LeBistro\Widgets\LeBistroVideoHeroWidget;
 use LeBistro\Widgets\LeBistroVideoHeroV2Widget;
 use LeBistro\Widgets\LeBistroGuestsWidget;
+use LeBistro\Widgets\LeBistroGuestsListWidget;
+use LeBistro\Widgets\LeBistroStatementWidget;
+use LeBistro\Widgets\LeBistroHeroV3Widget;
+use LeBistro\Widgets\LeBistroPartnershipsWidget;
+use LeBistro\Widgets\LeBistroPrivateTripsWidget;
+use LeBistro\Widgets\LeBistroCateringWidget;
+use LeBistro\Widgets\LeBistroGetInTouchWidget;
+use LeBistro\Widgets\LeBistroTour360Widget;
+use LeBistro\Widgets\LeBistroAboutWidget;
+use LeBistro\Widgets\LeBistroOurStoryWidget;
+use LeBistro\Widgets\LeBistroAbout360Widget;
+use LeBistro\Widgets\LeBistroVideoCoverWidget;
+use LeBistro\Widgets\LeBistroOldTownStoryWidget;
+use LeBistro\Widgets\LeBistroContactWidget;
+use LeBistro\Widgets\LeBistroContactFormWidget;
+use LeBistro\Widgets\LeBistroRateUsWidget;
+use LeBistro\Widgets\LeBistroBookWidget;
+use LeBistro\Widgets\LeBistroCustomHeroWidget;
+use LeBistro\Widgets\LeBistroHeroLogoWidget;
 
 class LeBistroServiceProvider extends ServiceProvider
 {
@@ -25,7 +45,6 @@ class LeBistroServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__ . '/Migrations');
 
-        // Model fayllarını birbaşa yüklə
         require_once __DIR__ . '/Models/LeBistroMenuCategory.php';
         require_once __DIR__ . '/Models/LeBistroMenuCategoryTranslation.php';
         require_once __DIR__ . '/Models/LeBistroMenuTag.php';
@@ -35,13 +54,13 @@ class LeBistroServiceProvider extends ServiceProvider
         require_once __DIR__ . '/Models/LeBistroGuest.php';
         require_once __DIR__ . '/Models/LeBistroGuestTranslation.php';
         require_once __DIR__ . '/Models/LeBistroCountry.php';
+        require_once __DIR__ . '/Models/LeBistroGuestMedia.php';
 
-        // Controller fayllarını birbaşa yüklə
         require_once __DIR__ . '/Controllers/Admin/LeBistroMenuController.php';
         require_once __DIR__ . '/Controllers/Admin/LeBistroGuestsController.php';
 
-        // Widget fayllarını birbaşa yüklə
         require_once __DIR__ . '/Widgets/LeBistroHeaderWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroHeaderV2Widget.php';
         require_once __DIR__ . '/Widgets/LeBistroFooterWidget.php';
         require_once __DIR__ . '/Widgets/LeBistroFooterV2Widget.php';
         require_once __DIR__ . '/Widgets/LeBistroHeroWidget.php';
@@ -55,6 +74,25 @@ class LeBistroServiceProvider extends ServiceProvider
         require_once __DIR__ . '/Widgets/LeBistroVideoHeroWidget.php';
         require_once __DIR__ . '/Widgets/LeBistroVideoHeroV2Widget.php';
         require_once __DIR__ . '/Widgets/LeBistroGuestsWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroGuestsListWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroStatementWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroHeroV3Widget.php';
+        require_once __DIR__ . '/Widgets/LeBistroPartnershipsWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroPrivateTripsWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroCateringWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroGetInTouchWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroTour360Widget.php';
+        require_once __DIR__ . '/Widgets/LeBistroAboutWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroOurStoryWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroAbout360Widget.php';
+        require_once __DIR__ . '/Widgets/LeBistroVideoCoverWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroOldTownStoryWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroContactWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroContactFormWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroRateUsWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroBookWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroCustomHeroWidget.php';
+        require_once __DIR__ . '/Widgets/LeBistroHeroLogoWidget.php';
     }
 
     public function boot(): void
@@ -121,6 +159,7 @@ class LeBistroServiceProvider extends ServiceProvider
         rj_add_filter('builder.widgets', function ($existing) {
             $widgets = [
                 new LeBistroHeaderWidget(),
+                new LeBistroHeaderV2Widget(),
                 new LeBistroFooterWidget(),
                 new LeBistroFooterV2Widget(),
                 new LeBistroHeroWidget(),
@@ -134,6 +173,25 @@ class LeBistroServiceProvider extends ServiceProvider
                 new LeBistroVideoHeroWidget(),
                 new LeBistroVideoHeroV2Widget(),
                 new LeBistroGuestsWidget(),
+                new LeBistroGuestsListWidget(),
+                new LeBistroStatementWidget(),
+                new LeBistroHeroV3Widget(),
+                new LeBistroPartnershipsWidget(),
+                new LeBistroPrivateTripsWidget(),
+                new LeBistroCateringWidget(),
+                new LeBistroGetInTouchWidget(),
+                new LeBistroTour360Widget(),
+                new LeBistroAboutWidget(),
+                new LeBistroOurStoryWidget(),
+                new LeBistroAbout360Widget(),
+                new LeBistroVideoCoverWidget(),
+                new LeBistroOldTownStoryWidget(),
+                new LeBistroContactWidget(),
+                new LeBistroContactFormWidget(),
+                new LeBistroRateUsWidget(),
+                new LeBistroBookWidget(),
+                new LeBistroCustomHeroWidget(),
+                new LeBistroHeroLogoWidget(),
             ];
             return array_merge($existing, $widgets);
         });
@@ -141,26 +199,26 @@ class LeBistroServiceProvider extends ServiceProvider
 
     protected function maybeRunMigrations(): void
     {
-        if (!function_exists('rj_get_option') || !function_exists('rj_set_option')) {
+        if (!function_exists('rj_get_option')) {
             return;
         }
 
         try {
-            $activeTheme = rj_get_option('active_theme', '');
+            $activeTheme = rj_get_option('frontend_theme', '') ?: rj_get_option('active_theme', '');
 
             if ($activeTheme !== 'le-bistro') {
                 return;
             }
 
-            $migrationPath = __DIR__ . '/Migrations';
+            $migrationPath = realpath(__DIR__ . '/Migrations');
 
-            if (!is_dir($migrationPath)) {
+            if (!$migrationPath || !is_dir($migrationPath)) {
                 return;
             }
 
             \Illuminate\Support\Facades\Artisan::call('migrate', [
-                '--path' => 'rj-content/themes/le-bistro/src/Migrations',
-                '--realpath' => false,
+                '--path' => $migrationPath,
+                '--realpath' => true,
                 '--force' => true,
             ]);
         } catch (\Throwable $e) {
@@ -177,7 +235,7 @@ class LeBistroServiceProvider extends ServiceProvider
         }
 
         try {
-            $activeTheme = rj_get_option('active_theme', '');
+            $activeTheme = rj_get_option('frontend_theme', '') ?: rj_get_option('active_theme', '');
 
             if ($activeTheme === 'le-bistro' && !rj_get_option('le_bistro_starter_content_imported')) {
                 LeBistroStarterContent::run();
